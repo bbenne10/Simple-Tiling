@@ -9,6 +9,7 @@ const { Meta, Shell, Gio, GLib, Clutter } = imports.gi;
 const Main = imports.ui.main;
 const ExtensionUtils = imports.misc.extensionUtils;
 const Me = ExtensionUtils.getCurrentExtension();
+const ByteArray = imports.byteArray;
 
 // ── CONST ────────────────────────────────────────────
 const WM_SCHEMA          = 'org.gnome.desktop.wm.keybindings';
@@ -98,7 +99,7 @@ class InteractionHandler {
     }
 
     _bind(key, handler) {
-        global.display.add_keybinding(
+        Main.wm.addKeybinding(
             key,
             this._settings,
             Meta.KeyBindingFlags.NONE,
@@ -239,9 +240,9 @@ class InteractionHandler {
 
 // ── TILER ────────────────────────────────────────────────
 class Tiler {
-    constructor(extension) {
-        this._extension       = extension;
-        this.settings         = this._extension.getSettings();
+    constructor() {
+        this.settings         = ExtensionUtils.getSettings();
+        this.exceptionsPath   = Me.path + "/exceptions.txt";
 
         this.windows          = [];
         this.grabbedWindow    = null;
@@ -307,17 +308,22 @@ class Tiler {
     }
 
     _loadExceptions() {
-        const file = Gio.File.new_for_path(this._extension.path + '/exceptions.txt');
-        if (!file.query_exists(null)) { this._exceptions=[]; return; }
+        this._exceptions=[];
+
+        const file = Gio.File.new_for_path(this.exceptionsPath);
+        if (!file.query_exists(null)) {
+            return;
+        }
 
         const [ok,data] = file.load_contents(null);
-        if (!ok) { this._exceptions=[]; return; }
 
-        const txt = new TextDecoder('utf-8').decode(data);
-        this._exceptions = txt.split('\n')
-                              .map(l=>l.trim())
-                              .filter(l=>l && !l.startsWith('#'))
-                              .map(l=>l.toLowerCase());
+        if (ok) {
+            this._exceptions = ByteArray.toString(data)
+                .split("\n")
+                .map((l) => l.trim())
+                .filter((l) => l && !l.startsWith("#"))
+                .map((l) => l.toLowerCase())
+        }
     }
 
     _isException(win) {
@@ -588,17 +594,6 @@ class Tiler {
     }
 }
 
-// ── EXTENSION‑WRAPPER ──────────────────────────
-let tiler;
-
-function enable() {
-    tiler = new Tiler(Me);
-    tiler.enable();
-}
-
-function disable() {
-    if (tiler) {
-        tiler.disable();
-        tiler = null;
-    }
+function init(meta) {
+    return new Tiler();
 }
